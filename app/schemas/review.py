@@ -1,5 +1,7 @@
 from datetime import datetime
 
+from pydantic import Field
+
 from app.schemas.invoice import InvoiceDocument, StrictModel
 
 
@@ -13,3 +15,7 @@ class ReviewRecord(StrictModel):
     updated_at: datetime
     document: InvoiceDocument
 
+
+class ReviewUpdate(StrictModel):
+    expected_revision: int = Field(ge=1)
+    document: InvoiceDocument

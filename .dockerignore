@@ -1,0 +1,12 @@
+.git
+.gitignore
+.venv
+.pytest_cache
+__pycache__
+*.pyc
+.env
+data
+benchmark_runs
+tests
+benchmarks
+*.sqlite3

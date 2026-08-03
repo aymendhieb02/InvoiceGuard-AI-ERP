@@ -14,6 +14,10 @@ class ReviewNotFoundError(LookupError):
     pass
 
 
+class ReviewConflictError(RuntimeError):
+    pass
+
+
 class ReviewRepository:
     def __init__(self, data_dir: Path) -> None:
         self.data_dir = data_dir.resolve()
@@ -26,25 +30,30 @@ class ReviewRepository:
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.db_path, timeout=10)
         connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA busy_timeout = 10000")
         return connection
 
     def _initialize(self) -> None:
-        with self._connect() as connection:
+        migration_dir = Path(__file__).resolve().parent / "migrations"
+        with self._lock, self._connect() as connection:
+            connection.execute("PRAGMA journal_mode = WAL")
             connection.execute(
-                """
-                CREATE TABLE IF NOT EXISTS reviews (
-                    id TEXT PRIMARY KEY,
-                    filename TEXT NOT NULL,
-                    content_type TEXT NOT NULL,
-                    source_path TEXT NOT NULL,
-                    document_json TEXT NOT NULL,
-                    revision INTEGER NOT NULL,
-                    approved_hash TEXT,
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                )
-                """
+                "CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)"
             )
+            applied = {
+                row[0]
+                for row in connection.execute(
+                    "SELECT version FROM schema_migrations"
+                ).fetchall()
+            }
+            for migration in sorted(migration_dir.glob("*.sql")):
+                if migration.name in applied:
+                    continue
+                connection.execute(migration.read_text(encoding="utf-8"))
+                connection.execute(
+                    "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+                    (migration.name, datetime.now(timezone.utc).isoformat()),
+                )
 
     def create(
         self,
@@ -106,7 +115,9 @@ class ReviewRepository:
             raise ReviewNotFoundError(review_id)
         return path, row["content_type"], row["filename"]
 
-    def save(self, review_id: str, document: InvoiceDocument) -> ReviewRecord:
+    def save(
+        self, review_id: str, document: InvoiceDocument, *, expected_revision: int
+    ) -> ReviewRecord:
         now = datetime.now(timezone.utc).isoformat()
         with self._lock, self._connect() as connection:
             cursor = connection.execute(
@@ -114,15 +125,17 @@ class ReviewRepository:
                 UPDATE reviews
                 SET document_json = ?, revision = revision + 1,
                     approved_hash = NULL, updated_at = ?
-                WHERE id = ?
+                WHERE id = ? AND revision = ?
                 """,
-                (self._serialize(document), now, review_id),
+                (self._serialize(document), now, review_id, expected_revision),
             )
             if cursor.rowcount == 0:
-                raise ReviewNotFoundError(review_id)
+                self._raise_missing_or_conflict(connection, review_id)
         return self.get(review_id)
 
-    def approve(self, review_id: str, document: InvoiceDocument) -> ReviewRecord:
+    def approve(
+        self, review_id: str, document: InvoiceDocument, *, expected_revision: int
+    ) -> ReviewRecord:
         fingerprint = self.document_fingerprint(document)
         now = datetime.now(timezone.utc).isoformat()
         with self._lock, self._connect() as connection:
@@ -131,12 +144,12 @@ class ReviewRepository:
                 UPDATE reviews
                 SET document_json = ?, revision = revision + 1,
                     approved_hash = ?, updated_at = ?
-                WHERE id = ?
+                WHERE id = ? AND revision = ?
                 """,
-                (self._serialize(document), fingerprint, now, review_id),
+                (self._serialize(document), fingerprint, now, review_id, expected_revision),
             )
             if cursor.rowcount == 0:
-                raise ReviewNotFoundError(review_id)
+                self._raise_missing_or_conflict(connection, review_id)
         return self.get(review_id)
 
     def _get_row(self, review_id: str) -> sqlite3.Row:
@@ -149,6 +162,19 @@ class ReviewRepository:
         return row
 
     @staticmethod
+    def _raise_missing_or_conflict(
+        connection: sqlite3.Connection, review_id: str
+    ) -> None:
+        exists = connection.execute(
+            "SELECT 1 FROM reviews WHERE id = ?", (review_id,)
+        ).fetchone()
+        if exists is None:
+            raise ReviewNotFoundError(review_id)
+        raise ReviewConflictError(
+            "The review changed after it was loaded. Reload before saving again."
+        )
+
+    @staticmethod
     def _serialize(document: InvoiceDocument) -> str:
         return document.model_dump_json(exclude_none=False)
 
@@ -157,4 +183,3 @@ class ReviewRepository:
         payload = document.model_dump(mode="json", exclude={"validation"})
         canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-

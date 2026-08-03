@@ -43,7 +43,8 @@ def test_corrections_validate_approve_and_export(review_client: TestClient) -> N
     document["line_items"][0]["additional_fields"]["pack_size"] = "12x1L"
 
     saved = review_client.put(
-        f"/api/v1/reviews/{review['id']}", json=document
+        f"/api/v1/reviews/{review['id']}",
+        json={"expected_revision": review["revision"], "document": document},
     )
     assert saved.status_code == 200
     assert saved.json()["document"]["validation"]["is_valid"] is True
@@ -69,13 +70,22 @@ def test_edit_after_approval_invalidates_export(review_client: TestClient) -> No
     review = _create_review(review_client)
     document = review["document"]
     document["invoice"]["date"] = "2026-08-03"
-    review_client.put(f"/api/v1/reviews/{review['id']}", json=document)
+    saved = review_client.put(
+        f"/api/v1/reviews/{review['id']}",
+        json={"expected_revision": review["revision"], "document": document},
+    ).json()
     approved = review_client.post(f"/api/v1/reviews/{review['id']}/approve")
     assert approved.status_code == 200
 
     document = approved.json()["document"]
     document["supplier"]["name"] = "Corrected supplier"
-    saved = review_client.put(f"/api/v1/reviews/{review['id']}", json=document)
+    saved = review_client.put(
+        f"/api/v1/reviews/{review['id']}",
+        json={
+            "expected_revision": approved.json()["revision"],
+            "document": document,
+        },
+    )
 
     assert saved.json()["approved"] is False
     assert saved.json()["document"]["validation"]["erp_export_allowed"] is False
@@ -89,3 +99,26 @@ def test_invalid_review_cannot_be_approved(review_client: TestClient) -> None:
 
     assert response.status_code == 409
     assert "invoice.date" in str(response.json()["detail"]["errors"])
+
+
+def test_stale_revision_cannot_overwrite_newer_corrections(
+    review_client: TestClient,
+) -> None:
+    review = _create_review(review_client)
+    document = review["document"]
+    document["supplier"]["name"] = "First editor"
+    first = review_client.put(
+        f"/api/v1/reviews/{review['id']}",
+        json={"expected_revision": review["revision"], "document": document},
+    )
+    assert first.status_code == 200
+
+    document["supplier"]["name"] = "Stale editor"
+    stale = review_client.put(
+        f"/api/v1/reviews/{review['id']}",
+        json={"expected_revision": review["revision"], "document": document},
+    )
+
+    assert stale.status_code == 409
+    current = review_client.get(f"/api/v1/reviews/{review['id']}").json()
+    assert current["document"]["supplier"]["name"] == "First editor"

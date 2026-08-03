@@ -203,7 +203,9 @@ async function saveReview(showToast = true) {
   setBusy(true);
   try {
     const response = await request(`${API}/reviews/${review.id}`, {
-      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(review.document),
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ expected_revision: review.revision, document: review.document }),
     });
     review = await response.json(); dirty = false;
     $("save-state").textContent = "Corrections saved";

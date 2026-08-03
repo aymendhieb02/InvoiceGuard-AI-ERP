@@ -5,7 +5,8 @@ from decimal import Decimal
 from pathlib import Path
 
 from app.benchmarks.runner import BenchmarkRunner
-from app.services.clients import MockVisionLLMClient
+from app.core.config import get_settings
+from app.services.factory import build_vision_client
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -15,12 +16,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--numeric-tolerance", type=Decimal, default=Decimal("0.02"))
+    parser.add_argument(
+        "--provider", choices=("mock", "openai_compatible"), default=None
+    )
     return parser
 
 
 async def _run(args: argparse.Namespace) -> dict:
     runner = BenchmarkRunner(
-        MockVisionLLMClient(), numeric_tolerance=args.numeric_tolerance
+        build_vision_client(get_settings(), provider=args.provider),
+        numeric_tolerance=args.numeric_tolerance,
     )
     return await runner.run(args.dataset, args.output)
 
@@ -37,4 +42,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

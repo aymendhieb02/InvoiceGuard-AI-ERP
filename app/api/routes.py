@@ -6,12 +6,18 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app.core.config import get_settings
-from app.repositories.reviews import ReviewNotFoundError, ReviewRepository
+from app.repositories.reviews import (
+    ReviewConflictError,
+    ReviewNotFoundError,
+    ReviewRepository,
+)
 from app.schemas.invoice import InvoiceDocument
-from app.schemas.review import ReviewRecord
-from app.services.clients import MockVisionLLMClient
+from app.schemas.review import ReviewRecord, ReviewUpdate
+from app.services.clients import MockVisionLLMClient, VisionLLMError
 from app.services.extraction import ExtractionService
+from app.services.factory import build_extraction_service
 from app.services.parser import LLMResponseError
+from app.services.rendering import DocumentRenderError
 from app.services.validation import InvoiceValidator, ValidationPolicy
 
 router = APIRouter()
@@ -23,6 +29,7 @@ class HealthResponse(BaseModel):
     status: str
     app: str
     environment: str
+    vision_provider: str
 
 
 class UploadPlaceholderResponse(BaseModel):
@@ -40,6 +47,7 @@ async def health() -> HealthResponse:
         status="ok",
         app=settings.app_name,
         environment=settings.app_env,
+        vision_provider=settings.vision_provider,
     )
 
 
@@ -74,6 +82,21 @@ async def extract_invoice_with_mock(file: UploadFile = File(...)) -> InvoiceDocu
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@router.post("/invoices/extract", response_model=InvoiceDocument)
+async def extract_invoice(file: UploadFile = File(...)) -> InvoiceDocument:
+    filename, content = await _read_invoice_upload(file)
+    try:
+        return await build_extraction_service(get_settings()).extract(
+            file_bytes=content,
+            media_type=file.content_type or "application/octet-stream",
+            source_file=filename,
+        )
+    except (LLMResponseError, DocumentRenderError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except VisionLLMError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
 @router.post("/invoices/validate", response_model=InvoiceDocument)
 async def validate_invoice(document: InvoiceDocument) -> InvoiceDocument:
     settings = get_settings()
@@ -92,7 +115,7 @@ async def validate_invoice(document: InvoiceDocument) -> InvoiceDocument:
 async def create_review(file: UploadFile = File(...)) -> ReviewRecord:
     filename, content = await _read_invoice_upload(file)
     media_type = file.content_type or "application/octet-stream"
-    service = ExtractionService(MockVisionLLMClient())
+    service = build_extraction_service(get_settings())
     try:
         document = await service.extract(
             file_bytes=content,
@@ -105,8 +128,10 @@ async def create_review(file: UploadFile = File(...)) -> ReviewRecord:
             source_bytes=content,
             document=document,
         )
-    except LLMResponseError as exc:
+    except (LLMResponseError, DocumentRenderError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except VisionLLMError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @router.get("/reviews/{review_id}", response_model=ReviewRecord)
@@ -132,12 +157,16 @@ async def get_review_source(review_id: str) -> FileResponse:
 
 
 @router.put("/reviews/{review_id}", response_model=ReviewRecord)
-async def save_review(review_id: str, document: InvoiceDocument) -> ReviewRecord:
-    validated = _validator().validate(document, human_approved=False)
+async def save_review(review_id: str, update: ReviewUpdate) -> ReviewRecord:
+    validated = _validator().validate(update.document, human_approved=False)
     try:
-        return _reviews().save(review_id, validated)
+        return _reviews().save(
+            review_id, validated, expected_revision=update.expected_revision
+        )
     except ReviewNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Review not found.") from exc
+    except ReviewConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post("/reviews/{review_id}/approve", response_model=ReviewRecord)
@@ -154,9 +183,13 @@ async def approve_review(review_id: str) -> ReviewRecord:
                     "warnings": validated.validation.warnings,
                 },
             )
-        return _reviews().approve(review_id, validated)
+        return _reviews().approve(
+            review_id, validated, expected_revision=current.revision
+        )
     except ReviewNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Review not found.") from exc
+    except ReviewConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.get("/reviews/{review_id}/export")

@@ -1,8 +1,8 @@
 # InvoiceGuard AI ERP
 
-Phase 5 foundation for a Vision-LLM-to-ERP invoice extraction platform.
+Phase 6 production foundation for a Vision-LLM-to-ERP invoice extraction platform.
 
-The system is designed around one safety rule: the LLM extracts, the backend verifies, a human reviewer approves, and the ERP receives only validated data. Phase 5 adds repeatable benchmark datasets and extraction-quality reports.
+The system is designed around one safety rule: the LLM extracts, the backend verifies, a human reviewer approves, and the ERP receives only validated data. Phase 6 adds a real configurable Vision provider, PDF rendering, deployment packaging, observability, migrations, and concurrency protection.
 
 ## Included
 
@@ -39,6 +39,15 @@ The system is designed around one safety rule: the LLM extracts, the backend ver
 - Missing, spurious, and exact-document metrics
 - Validation error, warning, and valid-document statistics
 - Failure isolation so one bad sample does not stop a dataset run
+- OpenAI-compatible Vision adapter for Qwen2.5-VL/vLLM and compatible services
+- Multi-page PDF rendering to PNG model inputs
+- Configurable provider, model, timeouts, token, upload, and rendering limits
+- Structured JSON request logging and request IDs
+- Centralized safe API error responses
+- Versioned SQLite migrations and WAL mode
+- Optimistic review revisions that reject stale edits
+- Reproducible runtime dependency lock
+- Non-root Docker image, Compose setup, health check, and persistent volume
 
 The upload placeholder reads a file only to validate its size. It does not persist the file or perform extraction.
 
@@ -55,6 +64,7 @@ invoice_llm_erp/
 |   |   `-- runner.py
 |   |-- core/config.py
 |   |-- repositories/reviews.py
+|   |-- repositories/migrations/
 |   |-- schemas/invoice.py
 |   |-- schemas/review.py
 |   |-- services/
@@ -70,6 +80,10 @@ invoice_llm_erp/
 |   `-- main.py
 |-- tests/
 |-- benchmarks/README.md
+|-- Dockerfile
+|-- docker-compose.yml
+|-- requirements.lock
+|-- PRODUCTION.md
 |-- .env.example
 |-- requirements.txt
 |-- requirements-dev.txt
@@ -126,7 +140,7 @@ The public validation endpoint always uses `human_approved=false`. Approval is a
 
 Review data is stored under the configured `DATA_DIR` (default: `data`). SQLite stores review state and the upload directory stores source files. The directory is excluded from Git.
 
-Current Phase 4 uploads use the deterministic mock extractor. The review workflow is ready for a real Vision LLM adapter in a later phase.
+The configured `VISION_PROVIDER` controls review extraction. It defaults to `mock`; set it to `openai_compatible` for a real model endpoint.
 
 ## Flexible invoice formats
 
@@ -147,7 +161,8 @@ Create a dataset using the contract in [benchmarks/README.md](benchmarks/README.
 ```powershell
 python -m app.benchmarks.cli `
   --dataset C:\datasets\verified-invoices-v1 `
-  --output benchmark_runs\mock-v1
+  --output benchmark_runs\qwen-v1 `
+  --provider openai_compatible
 ```
 
 Every run writes:
@@ -161,6 +176,15 @@ String comparison ignores capitalization and repeated whitespace. Numeric compar
 
 Extraction always begins with `validation.is_valid=false` and `validation.erp_export_allowed=false`. The parser resets every model-produced line item to `needs_review` and replaces model-provided metadata with trusted backend metadata. Saving corrections revalidates and clears approval. Approval records a fingerprint of the reviewed document. Export checks both the fingerprint and the ERP gate, preventing stale or edited data from being exported.
 
+## Production deployment
+
+See [PRODUCTION.md](PRODUCTION.md) for Qwen/vLLM configuration, rendering limits, Docker, migrations, structured logs, backups, security boundaries, and the deployment checklist.
+
+```powershell
+Copy-Item .env.example .env
+docker compose up --build
+```
+
 ## Next phase
 
-Phase 6 should improve production quality: a real configurable Vision LLM adapter, PDF page rendering, structured logging, centralized error handling, Docker support, dependency locking, migrations, concurrency controls, and deployment documentation. The benchmark runner should be used to compare candidate models before changing the production default.
+The next step should connect and benchmark the actual Qwen2.5-VL deployment on representative English, French, and Arabic invoices. Authentication and role-based approval should be added before exposing the review workflow to multiple users or the public internet.
