@@ -11,6 +11,9 @@ The system is designed around one safety rule: the LLM extracts, the backend ver
 - Invoice upload placeholder with extension, empty-file, and size checks
 - Strict Pydantic ERP invoice schema with safe validation defaults
 - Responsive human review workspace
+- French review labels and canonical table headings
+- Animated document/rendering/Vision extraction progress overlay
+- Visible mock-versus-real provider status in the review header
 - Environment-based configuration
 - Basic API and schema tests
 - Provider-independent asynchronous Vision LLM client interface

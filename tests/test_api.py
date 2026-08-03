@@ -10,6 +10,7 @@ def test_health_endpoint() -> None:
 
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
+    assert response.json()["vision_provider"] == "mock"
     assert response.headers["X-Request-ID"]
 
 
@@ -17,7 +18,9 @@ def test_review_ui_placeholder() -> None:
     response = client.get("/")
 
     assert response.status_code == 200
-    assert "Invoice review" in response.text
+    assert "Révision de facture" in response.text
+    assert "Extraction en cours" in response.text
+    assert "Moteur : chargement" in response.text
     assert "/static/review.js" in response.text
 
 

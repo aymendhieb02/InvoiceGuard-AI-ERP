@@ -1,20 +1,21 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Invoice Review · InvoiceGuard AI ERP</title>
+    <title>Révision de facture · InvoiceGuard AI ERP</title>
     <link rel="stylesheet" href="/static/styles.css" />
   </head>
   <body>
     <header class="topbar">
       <div>
         <p class="eyebrow">Vision LLM → ERP</p>
-        <h1>Invoice review</h1>
+        <h1>Révision de facture</h1>
       </div>
       <div class="status-wrap">
-        <span id="save-state" class="muted">No invoice loaded</span>
-        <span id="approval-badge" class="badge neutral">Not approved</span>
+        <span id="provider-badge" class="badge neutral">Moteur : chargement…</span>
+        <span id="save-state" class="muted">Aucune facture chargée</span>
+        <span id="approval-badge" class="badge neutral">Non approuvée</span>
       </div>
     </header>
 
@@ -22,10 +23,10 @@
       <section id="upload-view" class="upload-card">
         <div class="upload-mark">01</div>
         <div>
-          <h2>Start a review</h2>
-          <p>Upload an invoice image or PDF. Extraction uses the Vision provider configured by the backend; every result still requires validation and human approval.</p>
+          <h2>Démarrer une révision</h2>
+          <p>Importez une facture au format image ou PDF. Le document sera préparé, analysé par le moteur Vision configuré, puis contrôlé avant affichage.</p>
           <label class="file-button">
-            Choose invoice
+            Choisir une facture
             <input id="file-input" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" />
           </label>
           <p id="upload-error" class="error-text" role="alert"></p>
@@ -35,7 +36,7 @@
       <section id="workspace" class="workspace hidden">
         <aside class="preview-panel">
           <div class="section-heading">
-            <div><span class="step">01</span><h2>Source</h2></div>
+            <div><span class="step">01</span><h2>Document source</h2></div>
             <span id="source-name" class="file-name"></span>
           </div>
           <div id="preview" class="preview"></div>
@@ -43,7 +44,7 @@
 
         <div class="editor-panel">
           <div class="section-heading sticky-heading">
-            <div><span class="step">02</span><h2>Review & correct</h2></div>
+            <div><span class="step">02</span><h2>Vérifier et corriger</h2></div>
             <span id="revision" class="muted"></span>
           </div>
 
@@ -52,10 +53,10 @@
 
           <section class="form-section wide-section">
             <div class="form-title-row">
-              <div><p class="section-kicker">Variable table</p><h3>Line items</h3></div>
+              <div><p class="section-kicker">Tableau variable</p><h3>Lignes de facture</h3></div>
               <div class="inline-actions">
-                <button id="add-column" class="button secondary" type="button">Add column</button>
-                <button id="add-row" class="button secondary" type="button">Add row</button>
+                <button id="add-column" class="button secondary" type="button">Ajouter une colonne</button>
+                <button id="add-row" class="button secondary" type="button">Ajouter une ligne</button>
               </div>
             </div>
             <div class="table-scroll"><table id="line-table"></table></div>
@@ -66,18 +67,27 @@
 
     <footer id="action-bar" class="action-bar hidden">
       <div>
-        <p class="action-label">ERP readiness</p>
-        <p id="readiness">Save corrections to run validation.</p>
+        <p class="action-label">État pour l’ERP</p>
+        <p id="readiness">Enregistrez les corrections pour lancer la validation.</p>
       </div>
       <div class="actions">
-        <button id="save" class="button secondary" type="button">Save & validate</button>
-        <button id="approve" class="button primary" type="button">Approve</button>
-        <button id="copy" class="button ghost" type="button" disabled>Copy ERP JSON</button>
-        <button id="download" class="button ghost" type="button" disabled>Download JSON</button>
+        <button id="save" class="button secondary" type="button">Enregistrer et valider</button>
+        <button id="approve" class="button primary" type="button">Approuver</button>
+        <button id="copy" class="button ghost" type="button" disabled>Copier le JSON ERP</button>
+        <button id="download" class="button ghost" type="button" disabled>Télécharger le JSON</button>
       </div>
     </footer>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="extraction-loader" class="extraction-loader hidden" role="status" aria-live="assertive" aria-busy="true">
+      <div class="loader-card">
+        <div class="spinner" aria-hidden="true"></div>
+        <p class="section-kicker">Extraction en cours</p>
+        <h2 id="loader-title">Préparation du document…</h2>
+        <p id="loader-detail">Veuillez patienter, ne fermez pas cette page.</p>
+        <div class="loader-track"><span></span></div>
+      </div>
+    </div>
     <script src="/static/review.js" defer></script>
   </body>
 </html>
