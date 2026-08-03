@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Invoice Review · InvoiceGuard AI ERP</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Vision LLM → ERP</p>
+        <h1>Invoice review</h1>
+      </div>
+      <div class="status-wrap">
+        <span id="save-state" class="muted">No invoice loaded</span>
+        <span id="approval-badge" class="badge neutral">Not approved</span>
+      </div>
+    </header>
+
+    <main>
+      <section id="upload-view" class="upload-card">
+        <div class="upload-mark">01</div>
+        <div>
+          <h2>Start a review</h2>
+          <p>Upload an invoice image or PDF. The Phase 4 workflow uses the deterministic mock extractor until a real Vision LLM adapter is connected.</p>
+          <label class="file-button">
+            Choose invoice
+            <input id="file-input" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" />
+          </label>
+          <p id="upload-error" class="error-text" role="alert"></p>
+        </div>
+      </section>
+
+      <section id="workspace" class="workspace hidden">
+        <aside class="preview-panel">
+          <div class="section-heading">
+            <div><span class="step">01</span><h2>Source</h2></div>
+            <span id="source-name" class="file-name"></span>
+          </div>
+          <div id="preview" class="preview"></div>
+        </aside>
+
+        <div class="editor-panel">
+          <div class="section-heading sticky-heading">
+            <div><span class="step">02</span><h2>Review & correct</h2></div>
+            <span id="revision" class="muted"></span>
+          </div>
+
+          <div id="validation-summary" class="validation-summary"></div>
+          <div id="sections"></div>
+
+          <section class="form-section wide-section">
+            <div class="form-title-row">
+              <div><p class="section-kicker">Variable table</p><h3>Line items</h3></div>
+              <div class="inline-actions">
+                <button id="add-column" class="button secondary" type="button">Add column</button>
+                <button id="add-row" class="button secondary" type="button">Add row</button>
+              </div>
+            </div>
+            <div class="table-scroll"><table id="line-table"></table></div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer id="action-bar" class="action-bar hidden">
+      <div>
+        <p class="action-label">ERP readiness</p>
+        <p id="readiness">Save corrections to run validation.</p>
+      </div>
+      <div class="actions">
+        <button id="save" class="button secondary" type="button">Save & validate</button>
+        <button id="approve" class="button primary" type="button">Approve</button>
+        <button id="copy" class="button ghost" type="button" disabled>Copy ERP JSON</button>
+        <button id="download" class="button ghost" type="button" disabled>Download JSON</button>
+      </div>
+    </footer>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="/static/review.js" defer></script>
+  </body>
+</html>
