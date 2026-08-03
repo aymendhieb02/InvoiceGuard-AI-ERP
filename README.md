@@ -1,8 +1,8 @@
 # InvoiceGuard AI ERP
 
-Phase 4 foundation for a Vision-LLM-to-ERP invoice extraction platform.
+Phase 5 foundation for a Vision-LLM-to-ERP invoice extraction platform.
 
-The system is designed around one safety rule: the LLM extracts, the backend verifies, a human reviewer approves, and the ERP receives only validated data. Phase 4 adds a persistent human review workspace and guarded corrected-JSON export.
+The system is designed around one safety rule: the LLM extracts, the backend verifies, a human reviewer approves, and the ERP receives only validated data. Phase 5 adds repeatable benchmark datasets and extraction-quality reports.
 
 ## Included
 
@@ -31,6 +31,14 @@ The system is designed around one safety rule: the LLM extracts, the backend ver
 - Save-and-revalidate correction workflow
 - Explicit human approval with edit invalidation
 - Guarded copy/download of corrected ERP JSON
+- Manifest-based benchmark datasets with verified labels
+- Repeatable provider-independent extraction runs
+- Saved prediction JSON for every successful sample
+- Overall and per-field extraction accuracy
+- Line-item field accuracy and row-count matching
+- Missing, spurious, and exact-document metrics
+- Validation error, warning, and valid-document statistics
+- Failure isolation so one bad sample does not stop a dataset run
 
 The upload placeholder reads a file only to validate its size. It does not persist the file or perform extraction.
 
@@ -40,6 +48,11 @@ The upload placeholder reads a file only to validate its size. It does not persi
 invoice_llm_erp/
 |-- app/
 |   |-- api/routes.py
+|   |-- benchmarks/
+|   |   |-- cli.py
+|   |   |-- manifest.py
+|   |   |-- metrics.py
+|   |   `-- runner.py
 |   |-- core/config.py
 |   |-- repositories/reviews.py
 |   |-- schemas/invoice.py
@@ -56,6 +69,7 @@ invoice_llm_erp/
 |   |   `-- styles.css
 |   `-- main.py
 |-- tests/
+|-- benchmarks/README.md
 |-- .env.example
 |-- requirements.txt
 |-- requirements-dev.txt
@@ -126,10 +140,27 @@ Unknown nested objects are not silently accepted. They must be normalized by a p
 python -m pytest
 ```
 
+## Run benchmarks
+
+Create a dataset using the contract in [benchmarks/README.md](benchmarks/README.md), then run:
+
+```powershell
+python -m app.benchmarks.cli `
+  --dataset C:\datasets\verified-invoices-v1 `
+  --output benchmark_runs\mock-v1
+```
+
+Every run writes:
+
+- `predictions/<sample-id>.json`: normalized and backend-validated predictions
+- `report.json`: dataset metadata, model identity, aggregate metrics, per-field accuracy, line-item metrics, validation statistics, and per-sample failures
+
+String comparison ignores capitalization and repeated whitespace. Numeric comparison uses a configurable tolerance, defaulting to `0.02`. Line items are compared by row position in Phase 5, so verified labels should preserve invoice row order.
+
 ## Safety status
 
 Extraction always begins with `validation.is_valid=false` and `validation.erp_export_allowed=false`. The parser resets every model-produced line item to `needs_review` and replaces model-provided metadata with trusted backend metadata. Saving corrections revalidates and clears approval. Approval records a fingerprint of the reviewed document. Export checks both the fingerprint and the ERP gate, preventing stale or edited data from being exported.
 
 ## Next phase
 
-Phase 5 should add benchmark dataset support: sample/label manifests, repeatable extraction runs, saved predictions, field and line-item comparison, validation statistics, and an accuracy report. A real Vision LLM adapter can be introduced separately without coupling evaluation to one provider.
+Phase 6 should improve production quality: a real configurable Vision LLM adapter, PDF page rendering, structured logging, centralized error handling, Docker support, dependency locking, migrations, concurrency controls, and deployment documentation. The benchmark runner should be used to compare candidate models before changing the production default.

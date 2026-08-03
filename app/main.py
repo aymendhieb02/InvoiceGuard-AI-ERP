@@ -13,7 +13,7 @@ settings = get_settings()
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.4.0",
+    version="0.5.0",
     description="Vision-LLM invoice extraction and ERP review platform.",
 )
 app.include_router(router, prefix=settings.api_v1_prefix)
